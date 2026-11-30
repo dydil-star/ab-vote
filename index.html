@@ -121,6 +121,11 @@
 
   // 접속 알림: 처음 열 때, 화면으로 돌아올 때, 1분마다
   // 지금 진행 중인 팀인지 확인 → 맞으면 접속 알림, 아니면 '끝났어요' 표시
+  // 이 폰이 마지막으로 참여한 팀 코드 (새 팀이면 예전 선택을 비우기 위해)
+  let memTeam = null;
+  function getLastTeam() { try { return localStorage.getItem('abvote_team'); } catch (e) { return memTeam; } }
+  function setLastTeam(v) { memTeam = v; try { localStorage.setItem('abvote_team', v); } catch (e) {} }
+
   async function hello() {
     if (!configured || !SESSION) return;
     try {
@@ -129,7 +134,10 @@
       const rows = await r.json();
       if (rows.length && rows[0].session !== SESSION) { setEnded(true, '이 수업은 끝났어요'); return; }
       setEnded(false);
-      await upsert({});
+      // 새 팀으로 들어왔으면 예전 선택을 비우고 대기 구역에서 시작, 같은 팀이면 선택 유지
+      const isNewTeam = getLastTeam() !== SESSION;
+      setLastTeam(SESSION);
+      await upsert(isNewTeam ? { choice: null } : {});
       msg.textContent = '';
     } catch (e) { msg.textContent = '연결이 불안정해요. 잠시 후 다시 눌러 주세요'; }
   }
@@ -139,7 +147,7 @@
 
   // 선택 보내기: 빠르게 여러 번 눌러도 마지막 선택만 확실히 전달
   let pending = null, busy = false;
-  function send(choice) { if (!configured || ended) return; pending = choice; flush(); }
+  function send(choice) { if (!configured || ended) return; setLastTeam(SESSION); pending = choice; flush(); }
   function flush() {
     if (busy || pending === null) return;
     const c = pending; pending = null; busy = true;
