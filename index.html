@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#fbf7ec">
+<title>A? B? 골라 주세요</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Gaegu", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; word-break: keep-all;
+    color: #3d3d3d; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    background-color: #fbf7ec;
+    background-image:
+      linear-gradient(to right, transparent 34px, #f0b0b0 34px, #f0b0b0 36px, transparent 36px),
+      repeating-linear-gradient(to bottom, transparent 0, transparent 29px, #d6e2f0 29px, #d6e2f0 30px);
+  }
+  .wrap { height: 100%; display: flex; flex-direction: column; padding: 22px 18px 18px 50px;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom)); gap: 16px; }
+  h1 { font-size: min(24px, 6vw); text-align: center; color: #8a857c; font-weight: 700; }
+  .btns { flex: 1; display: flex; flex-direction: column; gap: 18px; min-height: 0; }
+  .btn { flex: 1; border: 3px solid currentColor; border-radius: 18px 22px 16px 24px / 22px 16px 24px 18px;
+    background: rgba(255,255,255,0.55); font-family: inherit; font-weight: 700; font-size: min(34vw, 24vh);
+    line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: transform 0.08s, background 0.15s; box-shadow: 3px 4px 0 rgba(0,0,0,0.08); }
+  .btn { position: relative; }
+  .btn .letter { position: relative; z-index: 1; }
+  .btn svg.circle { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; overflow: visible; }
+  .btn svg.circle path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .btn svg.circle.fade { transition: opacity 0.4s; opacity: 0; }
+  .btn.a { color: #2f6fdc; }
+  .btn.b { color: #e0473c; }
+  .btn:active, .btn.press { transform: scale(0.96) rotate(-0.6deg); }
+  .btn.a.press { background: rgba(120,190,255,0.35); }
+  .btn.b.press { background: rgba(255,150,170,0.35); }
+  .toast { position: fixed; left: calc(50% + 16px); top: 46%; transform: translate(-50%, -50%) scale(0.8);
+    background: #fffdf5; border: 3px solid #3d3d3d; border-radius: 14px; padding: 10px 26px;
+    font-size: 34px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+    box-shadow: 4px 5px 0 rgba(0,0,0,0.12); white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .msg { text-align: center; font-size: 18px; color: #c0392b; min-height: 22px; }
+  /* 이전 팀 / 코드 없음: 버튼 흐리게 + 안내 */
+  body.ended .btn { opacity: 0.25; pointer-events: none; filter: grayscale(1); }
+  .endBox { display: none; position: fixed; left: calc(50% + 16px); top: 50%; transform: translate(-50%, -50%) rotate(-1deg);
+    width: min(82vw, 340px); background: #fffdf5; border: 3px solid #3d3d3d; border-radius: 14px 18px 12px 16px;
+    padding: 20px 18px; text-align: center; box-shadow: 4px 5px 0 rgba(0,0,0,0.12); z-index: 5; }
+  body.ended .endBox { display: block; }
+  .endBox b { display: block; font-size: 30px; margin-bottom: 6px; }
+  .endBox span { font-size: 21px; color: #6b665e; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>선생님 질문을 듣고 골라 주세요</h1>
+  <div class="btns">
+    <button class="btn a" data-c="A" aria-label="A 선택"><span class="letter">A</span></button>
+    <button class="btn b" data-c="B" aria-label="B 선택"><span class="letter">B</span></button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="endBox" id="endBox"><b id="endTitle">이 수업은 끝났어요</b><span>앞 화면의 새 QR을 다시 찍어 주세요</span></div>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- 색연필처럼 거친 선 질감 -->
+    <filter id="crayon" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.5" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+      <feComponentTransfer in="noise" result="grain"><feFuncA type="discrete" tableValues="0.55 1 0.8 1"/></feComponentTransfer>
+      <feComposite in="rough" in2="grain" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+
+<script src="config.js"></script>
+<script>
+(() => {
+  const CFG = window.APP_CONFIG || {};
+  const msg = document.getElementById('msg');
+  const toast = document.getElementById('toast');
+
+  const configured = !!(CFG.SUPABASE_URL && !CFG.SUPABASE_URL.includes('여기에') && CFG.SUPABASE_KEY && !CFG.SUPABASE_KEY.includes('여기에'));
+  if (!configured) msg.textContent = '아직 설정이 안 되어 있어요 (config.js 확인)';
+  const BASE = (CFG.SUPABASE_URL || '').replace(/\/+$/, '');
+  const API = BASE + '/rest/v1/votes';
+  // QR 주소에 붙은 참여 코드 (팀 구분용)
+  const SESSION = (new URLSearchParams(location.search).get('s') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+  let ended = false;
+  function setEnded(on, title) {
+    ended = on; document.body.classList.toggle('ended', on);
+    if (title) document.getElementById('endTitle').textContent = title;
+  }
+  if (!SESSION) setEnded(true, 'QR로 들어와 주세요');
+  function headers(extra) {
+    const h = { apikey: CFG.SUPABASE_KEY, 'Content-Type': 'application/json' };
+    if ((CFG.SUPABASE_KEY || '').startsWith('eyJ')) h.Authorization = 'Bearer ' + CFG.SUPABASE_KEY;   // 예전 방식 키
+    return Object.assign(h, extra || {});
+  }
+
+  // 이 폰을 구분하는 번호 (이름 같은 개인정보는 쓰지 않음)
+  function makeId() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+  let myId;
+  try { myId = localStorage.getItem('abvote_id'); if (!myId) { myId = makeId(); localStorage.setItem('abvote_id', myId); } }
+  catch (e) { myId = makeId(); }
+
+  // 칠판에 쓰기 (있으면 고치고, 없으면 새로 만듦)
+  function upsert(body) {
+    return fetch(API + '?on_conflict=id', {
+      method: 'POST',
+      headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify(Object.assign({ id: myId, session: SESSION }, body))
+    }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); });
+  }
+
+  // 접속 알림: 처음 열 때, 화면으로 돌아올 때, 1분마다
+  // 지금 진행 중인 팀인지 확인 → 맞으면 접속 알림, 아니면 '끝났어요' 표시
+  async function hello() {
+    if (!configured || !SESSION) return;
+    try {
+      const r = await fetch(BASE + '/rest/v1/app_state?select=session&id=eq.1', { headers: headers() });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const rows = await r.json();
+      if (rows.length && rows[0].session !== SESSION) { setEnded(true, '이 수업은 끝났어요'); return; }
+      setEnded(false);
+      await upsert({});
+      msg.textContent = '';
+    } catch (e) { msg.textContent = '연결이 불안정해요. 잠시 후 다시 눌러 주세요'; }
+  }
+  hello();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') hello(); });
+  setInterval(() => { if (document.visibilityState === 'visible') hello(); }, 60000);
+
+  // 선택 보내기: 빠르게 여러 번 눌러도 마지막 선택만 확실히 전달
+  let pending = null, busy = false;
+  function send(choice) { if (!configured || ended) return; pending = choice; flush(); }
+  function flush() {
+    if (busy || pending === null) return;
+    const c = pending; pending = null; busy = true;
+    upsert({ choice: c })
+      .then(() => { msg.textContent = ''; })
+      .catch(() => upsert({ choice: c }))     // 한 번 더 시도
+      .catch(() => { msg.textContent = '전송에 실패했어요. 다시 눌러 주세요'; })
+      .finally(() => { busy = false; flush(); });
+  }
+
+  // ───────── 색연필 동그라미 ─────────
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function loopPath(w, h, rx, ry) {
+    // 손으로 그린 듯: 시작점이 매번 다르고, 한 바퀴보다 조금 더 돌아 끝이 겹침
+    const cx = w / 2, cy = h / 2, start = -2.2 + (Math.random() - 0.5) * 0.8;
+    const turn = 1.12 + Math.random() * 0.08, tilt = (Math.random() - 0.5) * 0.12, ph = Math.random() * 6.28;
+    const n = 64, pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = start + (i / n) * Math.PI * 2 * turn;
+      const k = 1 + 0.045 * Math.sin(t * 2 + ph) + (i / n) * 0.07;
+      const x = Math.cos(t) * rx * k, y = Math.sin(t) * ry * k;
+      pts.push([cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)]);
+    }
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+      d += ` Q${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+    }
+    return d;
+  }
+  const timers = new WeakMap();
+  function clearCircle(btn) {
+    const old = btn.querySelector('svg.circle');
+    if (old) { old.classList.add('fade'); setTimeout(() => old.remove(), 450); }
+    clearTimeout(timers.get(btn));
+  }
+  function drawCircle(btn, color) {
+    document.querySelectorAll('.btn').forEach(clearCircle);
+    const r = btn.getBoundingClientRect(), L = btn.querySelector('.letter').getBoundingClientRect();
+    const w = r.width, h = r.height;
+    const rx = Math.min(w * 0.45, L.width * 0.95 + 18), ry = Math.min(h * 0.44, L.height * 0.62 + 10);
+    const svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('class', 'circle'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const d = loopPath(w, h, rx, ry), sw = Math.max(7, Math.min(w, h) * 0.035);
+    // 두 겹으로 그려 색연필을 덧칠한 느낌
+    [[sw, 0.9, 0], [sw * 0.55, 0.55, 1.6]].forEach(([width, op, off]) => {
+      const p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('d', d); p.setAttribute('stroke', color); p.setAttribute('stroke-width', width);
+      p.setAttribute('opacity', op); p.setAttribute('filter', 'url(#crayon)');
+      if (off) p.setAttribute('transform', `translate(${off} ${-off})`);
+      svg.appendChild(p);
+    });
+    btn.appendChild(svg);
+    svg.querySelectorAll('path').forEach((p, i) => {
+      const len = p.getTotalLength();
+      p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+      p.getBoundingClientRect();   // 시작 상태를 먼저 적용
+      p.style.transition = `stroke-dashoffset ${0.45 + i * 0.05}s cubic-bezier(.45,.05,.35,1)`;
+      p.style.strokeDashoffset = 0;
+    });
+    timers.set(btn, setTimeout(() => clearCircle(btn), 1500));   // 1.5초 뒤 사라짐
+  }
+
+  let toastTimer = null;
+  function showToast(c) {
+    toast.textContent = c + ' 선택!';
+    const col = c === 'A' ? '#2f6fdc' : '#e0473c';
+    toast.style.background = col;      // 테두리 색으로 채우고
+    toast.style.borderColor = col;
+    toast.style.color = '#ffffff';     // 글자는 흰색
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 900);
+  }
+
+  document.querySelectorAll('.btn').forEach(b => {
+    b.addEventListener('click', () => {
+      if (ended) return;
+      const c = b.dataset.c;
+      b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 180);
+      if (navigator.vibrate) navigator.vibrate(30);
+      showToast(c);
+      drawCircle(b, c === 'A' ? '#2f6fdc' : '#e0473c');
+      send(c);
+    });
+  });
+})();
+</script>
+</body>
+</html>
