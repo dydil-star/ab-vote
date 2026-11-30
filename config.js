@@ -11,5 +11,5 @@ window.APP_CONFIG = {
   // 학생 QR에 들어갈 주소. 비워 두면 관리자 화면 주소를 보고 자동으로 만듭니다.
   // 관리자 화면을 노트북에 저장한 파일로 열 때는 꼭 채워 주세요.
   // 예: 'https://아이디.github.io/저장소이름/'
-  VOTE_URL: ''
+  VOTE_URL: 'https://dydil-star.github.io/ab-vote/'
 };
