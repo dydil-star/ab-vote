@@ -1,10 +1,15 @@
 # Supabase 무료 프로젝트가 7일 미사용으로 멈추지 않도록 3일마다 아주 작은 조회를 보냄
+# + 매월 1일 저장소에 날짜 기록을 남겨, GitHub가 60일 무활동으로 예약 실행을 끄지 않게 함
 name: Supabase keepalive
 
 on:
   schedule:
-    - cron: '17 3 */3 * *'   # 3일마다 03:17 UTC (한국 시간 12:17)
-  workflow_dispatch:          # 수동 실행 버튼
+    - cron: '17 3 */3 * *'   # 3일마다 03:17 UTC (한국 시간 12:17) — Supabase 깨우기
+    - cron: '23 3 1 * *'     # 매월 1일 03:23 UTC (한국 시간 12:23) — 저장소 활동 기록
+  workflow_dispatch:          # 수동 실행 버튼 (두 작업 모두 실행)
+
+permissions:
+  contents: write             # 날짜 기록 파일을 저장소에 남기기 위한 권한 (이 저장소 안에서만)
 
 jobs:
   ping:
@@ -17,3 +22,17 @@ jobs:
             -H "apikey: sb_publishable_wLP7iRxaA4tGavWxUPRW7w_5sd_1SV2")
           echo "Supabase 응답: $code"
           test "$code" = "200"
+
+  touch:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 3 1 * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 날짜 기록 갱신
+        run: |
+          date -u "+마지막 자동 기록: %Y-%m-%d %H:%M UTC" > keepalive.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add keepalive.txt
+          git commit -m "keepalive: $(date -u +%F)" || echo "변경 없음"
+          git push
