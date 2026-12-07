@@ -1,0 +1,19 @@
+# Supabase 무료 프로젝트가 7일 미사용으로 멈추지 않도록 3일마다 아주 작은 조회를 보냄
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: '17 3 */3 * *'   # 3일마다 03:17 UTC (한국 시간 12:17)
+  workflow_dispatch:          # 수동 실행 버튼
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase (rooms 표 1줄 조회)
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://qcmzaxbwskcowkmpcdim.supabase.co/rest/v1/rooms?select=room&limit=1" \
+            -H "apikey: sb_publishable_wLP7iRxaA4tGavWxUPRW7w_5sd_1SV2")
+          echo "Supabase 응답: $code"
+          test "$code" = "200"
